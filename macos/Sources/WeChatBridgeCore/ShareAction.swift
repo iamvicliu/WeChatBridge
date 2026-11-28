@@ -9,6 +9,8 @@ import Foundation
 /// 入口 pane writes it through `pluginkit` rather than sending them to System
 /// Settings.
 public enum ShareAction: String, Codable, Sendable, CaseIterable {
+    /// Unpack to Markdown, start a new Antigravity conversation, and send.
+    case antigravity
     /// Paste into ChatGPT's Codex.
     case codex
     /// Paste into Claude.
@@ -87,6 +89,7 @@ public enum ShareAction: String, Codable, Sendable, CaseIterable {
     /// `com.workbuddy.workbuddy` (issue #44).
     public var targetBundleIdentifiers: [String] {
         switch self {
+        case .antigravity: return ["com.google.antigravity"]
         case .codex: return ["com.openai.codex"]
         case .claude: return ["com.anthropic.claudefordesktop"]
         case .doubao: return ["com.bot.pc.doubao"]
@@ -113,7 +116,7 @@ public enum ShareAction: String, Codable, Sendable, CaseIterable {
     public var needsIntent: Bool {
         switch self {
         case .collect, .clipboard: return false
-        case .codex, .claude, .doubao, .qwen, .workBuddy, .weSight, .deepSeekHarness, .obsidian, .folder, .custom: return true
+        case .antigravity, .codex, .claude, .doubao, .qwen, .workBuddy, .weSight, .deepSeekHarness, .obsidian, .folder, .custom: return true
         }
     }
 
@@ -122,6 +125,7 @@ public enum ShareAction: String, Codable, Sendable, CaseIterable {
     /// nothing about whether the thing they asked for happened.
     public var targetDisplayName: String {
         switch self {
+        case .antigravity: return "Antigravity"
         case .codex: return L10n.text("Codex")
         case .claude: return L10n.text("Claude")
         case .doubao: return L10n.text("豆包")
@@ -146,6 +150,7 @@ public enum ShareAction: String, Codable, Sendable, CaseIterable {
     /// defaults in `Scripts/share-slots.sh`.
     public var entryTitle: String {
         switch self {
+        case .antigravity: return L10n.text("发给 Antigravity")
         case .codex, .claude: return L10n.format("发给 %@", targetDisplayName)
         case .doubao: return L10n.text("发给豆包")
         case .qwen: return L10n.text("发给千问办公")
@@ -166,6 +171,7 @@ public enum ShareAction: String, Codable, Sendable, CaseIterable {
     /// appex; the two have to be read together.
     public var bundleIdentifierSuffix: String {
         switch self {
+        case .antigravity: return "ShareAntigravity"
         case .codex: return "ShareCodex"
         case .claude: return "ShareClaude"
         case .doubao: return "ShareDoubao"

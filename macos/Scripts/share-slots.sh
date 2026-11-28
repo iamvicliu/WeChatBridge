@@ -18,6 +18,7 @@
 # slot | appex name | bundle id suffix | DKShareAction | default display name
 APP_BUNDLE_NAME="${APP_BUNDLE_NAME:-微信流.app}"
 SHARE_SLOTS=(
+	"Antigravity|WeChatBridgeShareAntigravity|ShareAntigravity|antigravity|发给 Antigravity"
 	"Codex|WeChatBridgeShareCodex|ShareCodex|codex|发给 Codex"
 	"Claude|WeChatBridgeShareClaude|ShareClaude|claude|发给 Claude"
 	"Doubao|WeChatBridgeShareDoubao|ShareDoubao|doubao|发给豆包"
@@ -36,6 +37,7 @@ SHARE_SLOTS=(
 # Custom and Folder have no destination app logo to borrow.
 share_logo_name() {
 	case "$1" in
+		Antigravity) printf '%s' "08-antigravity.png" ;;
 		Codex) printf '%s' "04-chatgpt.png" ;;
 		Claude) printf '%s' "03-claude.png" ;;
 		Doubao) printf '%s' "01-doubao.png" ;;

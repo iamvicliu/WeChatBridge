@@ -160,6 +160,7 @@ final class ForwardTargets: ObservableObject {
     /// the two destinations WeChatBridge ships knowing about.
     var destinations: [ForwardDestination] {
         [
+            ForwardDestination(action: .antigravity, target: nil),
             ForwardDestination(action: .codex, target: nil),
             ForwardDestination(action: .claude, target: nil),
             ForwardDestination(action: .doubao, target: nil),

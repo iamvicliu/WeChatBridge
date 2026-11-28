@@ -54,7 +54,9 @@ enum AutoPaste {
         applicationAt url: URL,
         bundleIdentifier: String,
         displayName: String,
-        plan: [PastePayload]
+        plan: [PastePayload],
+        startNewConversation: Bool = false,
+        autoSubmit: Bool = false
     ) async throws {
         let configuration = NSWorkspace.OpenConfiguration()
         configuration.activates = true
@@ -72,15 +74,27 @@ enum AutoPaste {
         // A short settle after the app is frontmost, so the window has had a
         // turn of its own run loop to focus its input field.
         try? await Task.sleep(nanoseconds: 350_000_000)
+
+        guard isTrusted else { throw Failure.notTrusted }
+
+        if startNewConversation {
+            try triggerNewConversation(pid: pid)
+            try? await Task.sleep(nanoseconds: newConversationSettle)
+        }
+
         // …and when it has not: see `focusTextInput`.
         if let pid { focusTextInput(pid: pid) }
         try? await Task.sleep(nanoseconds: focusSettle)
 
-        guard isTrusted else { throw Failure.notTrusted }
         for (index, payload) in plan.enumerated() {
             if index > 0 { try? await Task.sleep(nanoseconds: betweenPastes) }
             guard FilePasteboard.write(payload) else { throw Failure.eventCreationFailed }
             try pressCommandV()
+        }
+
+        if autoSubmit {
+            try? await Task.sleep(nanoseconds: beforeSubmit)
+            try pressReturn()
         }
     }
 
@@ -93,6 +107,12 @@ enum AutoPaste {
     /// After `focusTextInput`, so the renderer has moved its DOM focus before
     /// the ⌘V arrives. Short: the target is already up and frontmost.
     private static let focusSettle: UInt64 = 150_000_000
+
+    /// After triggering a new conversation, so the fresh composer mounts.
+    private static let newConversationSettle: UInt64 = 450_000_000
+
+    /// After ⌘V before pressing Return, so the input commits pasted text.
+    private static let beforeSubmit: UInt64 = 350_000_000
 
     /// Raises the target's focused window, and takes it out of the Dock only
     /// when the app has nothing else on screen.
@@ -256,16 +276,64 @@ enum AutoPaste {
     /// works on Dvorak and on non-Latin layouts where a character-based lookup
     /// would send the wrong key.
     private static let virtualKeyV: CGKeyCode = 0x09
+    private static let virtualKeyN: CGKeyCode = 0x2D
+    private static let virtualKeyReturn: CGKeyCode = 0x24
+
+    /// 优先点击界面里的「New Conversation / 新建会话」按钮，找不到时回退发送 ⌘N。
+    private static func triggerNewConversation(pid: pid_t?) throws {
+        if let pid, pressNewConversationButton(pid: pid) {
+            return
+        }
+        try pressKey(virtualKeyN, flags: .maskCommand)
+    }
+
+    private static func pressNewConversationButton(pid: pid_t, limit: Int = 800) -> Bool {
+        guard isTrusted else { return false }
+        let application = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(application, 1)
+        guard let window = focusedWindow(of: application) else { return false }
+
+        let keywords = ["new conversation", "new chat", "start new conversation", "新建会话", "新建对话", "新对话"]
+        var queue = [window]
+        var index = 0
+        while index < queue.count && index < limit {
+            let element = queue[index]
+            index += 1
+            let role = attribute(element, kAXRoleAttribute) as? String
+            if role == kAXButtonRole || role == kAXMenuItemRole {
+                let texts = [
+                    attribute(element, kAXTitleAttribute) as? String,
+                    attribute(element, kAXDescriptionAttribute) as? String,
+                    attribute(element, kAXHelpAttribute) as? String,
+                ].compactMap { $0?.lowercased() }
+                if texts.contains(where: { text in keywords.contains(where: { text.contains($0) }) }) {
+                    if AXUIElementPerformAction(element, kAXPressAction as CFString) == .success {
+                        return true
+                    }
+                }
+            }
+            queue.append(contentsOf: (attribute(element, kAXChildrenAttribute) as? [AXUIElement]) ?? [])
+        }
+        return false
+    }
 
     private static func pressCommandV() throws {
+        try pressKey(virtualKeyV, flags: .maskCommand)
+    }
+
+    private static func pressReturn() throws {
+        try pressKey(virtualKeyReturn, flags: [])
+    }
+
+    private static func pressKey(_ virtualKey: CGKeyCode, flags: CGEventFlags) throws {
         let source = CGEventSource(stateID: .combinedSessionState)
         guard
-            let keyDown = CGEvent(keyboardEventSource: source, virtualKey: virtualKeyV, keyDown: true),
-            let keyUp = CGEvent(keyboardEventSource: source, virtualKey: virtualKeyV, keyDown: false)
+            let keyDown = CGEvent(keyboardEventSource: source, virtualKey: virtualKey, keyDown: true),
+            let keyUp = CGEvent(keyboardEventSource: source, virtualKey: virtualKey, keyDown: false)
         else { throw Failure.eventCreationFailed }
 
-        keyDown.flags = .maskCommand
-        keyUp.flags = .maskCommand
+        keyDown.flags = flags
+        keyUp.flags = flags
         // The HID tap posts as if the key were physically pressed, which is what
         // reaches an app that is not listening for annotated session events.
         keyDown.post(tap: .cghidEventTap)
